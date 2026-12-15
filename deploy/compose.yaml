@@ -25,3 +25,21 @@ services:
       interval: 2s
       timeout: 2s
       retries: 30
+
+  envoy:
+    image: envoyproxy/envoy:v1.40-latest
+    profiles: ["envoy"]
+    command: ["envoy", "-c", "/etc/envoy/envoy.yaml", "--log-level", "warn"]
+    volumes:
+      - ./envoy/envoy.yaml:/etc/envoy/envoy.yaml:ro
+    ports:
+      - "10000:10000"
+      - "9901:9901"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      - app
+
+  app:
+    image: traefik/whoami:v1.12
+    profiles: ["envoy"]

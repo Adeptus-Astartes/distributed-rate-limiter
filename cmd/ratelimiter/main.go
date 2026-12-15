@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"log/slog"
+	"net"
 	"os"
 	"os/signal"
 	"strings"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/Adeptus-Astartes/distributed-rate-limiter/internal/config"
 	"github.com/Adeptus-Astartes/distributed-rate-limiter/internal/redisx"
+	"github.com/Adeptus-Astartes/distributed-rate-limiter/internal/server"
 	"github.com/Adeptus-Astartes/distributed-rate-limiter/pkg/limiter"
 )
 
@@ -59,13 +61,24 @@ func run() int {
 	defer client.Close()
 	slog.Info(logPrefix+"redis connected", "addrs", addrs)
 
-	if _, err := limiter.NewRedis(ctx, client); err != nil {
+	lim, err := limiter.NewRedis(ctx, client)
+	if err != nil {
 		slog.Error(logPrefix+"loading redis functions failed", "err", err)
 		return 1
 	}
 	slog.Info(logPrefix+"redis functions loaded")
 
-	<-ctx.Done()
+	httpAddr := envOr("HTTP_ADDR", ":8080")
+	ln, err := new(net.ListenConfig).Listen(ctx, "tcp", httpAddr)
+	if err != nil {
+		slog.Error(logPrefix+"listen failed", "addr", httpAddr, "err", err)
+		return 1
+	}
+	if err := server.New(rules, lim).Serve(ctx, ln); err != nil {
+		slog.Error(logPrefix+"server failed", "err", err)
+		return 1
+	}
+
 	slog.Info(logPrefix+"exit")
 	return 0
 }

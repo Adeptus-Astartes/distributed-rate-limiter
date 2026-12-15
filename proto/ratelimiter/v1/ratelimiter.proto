@@ -1,0 +1,23 @@
+syntax = "proto3";
+
+package ratelimiter.v1;
+
+import "google/protobuf/duration.proto";
+
+service RateLimitService {
+  rpc Check(CheckRequest) returns (CheckResponse) {}
+}
+
+message CheckRequest {
+  map<string, string> entries = 1;
+  int64 hits = 2;
+}
+
+message CheckResponse {
+  bool allowed = 1;
+  string rule = 2;
+  int64 limit = 3;
+  int64 remaining = 4;
+  google.protobuf.Duration reset_after = 5;
+  google.protobuf.Duration retry_after = 6;
+}

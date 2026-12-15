@@ -36,6 +36,11 @@ tasks:
     cmds:
       - REDIS_ADDRS=localhost:7100 go run ./cmd/ratelimiter
 
+  up-envoy:
+    desc: Start Envoy on :10000 in front of a sample app, rate limited by the service on :8080
+    cmds:
+      - docker compose -f deploy/compose.yaml --profile envoy up -d --wait
+
   test-cluster:
     desc: Run Redis Cluster integration tests
     cmds:
@@ -44,12 +49,27 @@ tasks:
   down:
     desc: Stop local stack and remove volumes
     cmds:
-      - docker compose -f deploy/compose.yaml --profile cluster down -v
+      - docker compose -f deploy/compose.yaml --profile cluster --profile envoy down -v
 
   redis-cli:
     desc: Open redis-cli against local Redis
     cmds:
       - docker compose -f deploy/compose.yaml exec redis redis-cli
+
+  generate:
+    desc: Generate Go code from protos
+    cmds:
+      - buf lint
+      - buf generate
+
+  check:
+    desc: "Send one rate limit check, e.g. task check -- user_id=42"
+    cmds:
+      - |
+        entries=$(printf '%s\n' {{.CLI_ARGS}} | awk -F= 'NF==2 {printf "%s\"%s\":\"%s\"", sep, $1, $2; sep=","}')
+        curl -s -i -X POST http://localhost:8080/ratelimiter.v1.RateLimitService/Check \
+          -H 'Content-Type: application/json' -d "{\"entries\":{${entries}}}"
+        echo
 
   lint:
     desc: Run golangci-lint
