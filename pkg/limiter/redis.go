@@ -74,6 +74,8 @@ func (l *RedisLimiter) AllowN(ctx context.Context, key string, limit Limit, n in
 		fn, args = redisfn.FixedWindow, []string{rate, period, hits}
 	case TokenBucket:
 		fn, args = redisfn.TokenBucket, []string{rate, period, capacity, hits}
+	case GCRA:
+		fn, args = redisfn.GCRA, []string{rate, period, capacity, hits}
 	default:
 		return Result{}, fmt.Errorf("%w: unknown algorithm %q", ErrInvalidLimit, limit.Algorithm)
 	}

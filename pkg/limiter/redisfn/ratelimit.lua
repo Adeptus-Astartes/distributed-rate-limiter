@@ -63,5 +63,45 @@ local function token_bucket(keys, args)
   return {1, math.floor(tokens), reset, 0}
 end
 
+-- GCRA Generic Cell Rate Algorithm: instead of counting, store a single
+-- timestamp, the theoretical arrival time (TAT) at which the key would be
+-- fully "paid off" if requests arrived exactly at the allowed rate.
+-- Each request pushes TAT forward by one emission interval (period/rate).
+-- A request is allowed while TAT stays within `burst` intervals of now.
+-- Same behaviour as a token bucket, but only one number per key and no refill math.
+
+-- KEYS[1] string holding TAT in ms
+-- ARGV[1] rate, ARGV[2] period in ms, ARGV[3] burst, ARGV[4] hits
+local function gcra(keys, args)
+  local key = keys[1]
+  local rate = tonumber(args[1])
+  local period = tonumber(args[2])
+  local burst = tonumber(args[3])
+  local hits = tonumber(args[4])
+
+  local now = now_ms()
+  -- Time one request "costs", e.g. 100 req/min -> 600 ms.
+  local interval = period / rate
+  -- How far ahead of now TAT may run; this is what allows a burst.
+  local tolerance = interval * burst
+  -- A TAT in the past means the key is idle and fully replenished.
+  local tat = math.max(tonumber(redis.call('GET', key)) or now, now)
+  local new_tat = tat + hits * interval
+  -- Earliest moment this request would fit within the tolerance.
+  local allow_at = new_tat - tolerance
+
+  -- Denied: TAT is left unchanged, so a denied request costs nothing.
+  if now < allow_at then
+    local remaining = math.max(math.floor((tolerance - (tat - now)) / interval), 0)
+    return {0, remaining, math.ceil(tat - now), math.ceil(allow_at - now)}
+  end
+
+  -- Key expires exactly when TAT is reached, i.e. when the limit is fully reset.
+  local reset = math.ceil(new_tat - now)
+  redis.call('SET', key, new_tat, 'PX', math.max(reset, 1))
+  return {1, math.floor((now - allow_at) / interval), reset, 0}
+end
+
 redis.register_function('rl_fixed_window', fixed_window)
 redis.register_function('rl_token_bucket', token_bucket)
+redis.register_function('rl_gcra', gcra)

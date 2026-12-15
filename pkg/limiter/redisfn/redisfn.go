@@ -8,4 +8,5 @@ var Library string
 const (
 	FixedWindow = "rl_fixed_window"
 	TokenBucket = "rl_token_bucket"
+	GCRA        = "rl_gcra"
 )

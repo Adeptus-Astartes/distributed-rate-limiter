@@ -12,6 +12,7 @@ type Algorithm string
 const (
 	FixedWindow Algorithm = "fixed_window"
 	TokenBucket Algorithm = "token_bucket"
+	GCRA        Algorithm = "gcra"
 )
 
 var ErrInvalidLimit = errors.New("[limiter] invalid limit")
