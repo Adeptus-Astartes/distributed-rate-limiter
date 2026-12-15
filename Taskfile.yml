@@ -41,6 +41,19 @@ tasks:
     cmds:
       - docker compose -f deploy/compose.yaml --profile envoy up -d --wait
 
+  up-observability:
+    desc: Start OTel Collector, Prometheus, Tempo and Grafana (localhost:3000)
+    cmds:
+      - docker compose -f deploy/compose.yaml --profile observability up -d --wait
+
+  run-otel:
+    desc: Run the rate limiter exporting telemetry to the local OTel Collector
+    env:
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://localhost:4318
+      OTEL_METRIC_EXPORT_INTERVAL: "5000"
+    cmds:
+      - go run ./cmd/ratelimiter
+
   test-cluster:
     desc: Run Redis Cluster integration tests
     cmds:
@@ -49,7 +62,7 @@ tasks:
   down:
     desc: Stop local stack and remove volumes
     cmds:
-      - docker compose -f deploy/compose.yaml --profile cluster --profile envoy down -v
+      - docker compose -f deploy/compose.yaml --profile cluster --profile envoy --profile observability down -v
 
   redis-cli:
     desc: Open redis-cli against local Redis

@@ -3,18 +3,23 @@ package server
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
+	"time"
 
 	"connectrpc.com/connect"
 	"connectrpc.com/grpchealth"
 	"connectrpc.com/grpcreflect"
+	"connectrpc.com/otelconnect"
+	"go.opentelemetry.io/otel/metric"
 	"google.golang.org/protobuf/types/known/durationpb"
 
 	ratelimiterv1 "github.com/Adeptus-Astartes/distributed-rate-limiter/gen/ratelimiter/v1"
 	"github.com/Adeptus-Astartes/distributed-rate-limiter/gen/ratelimiter/v1/ratelimiterv1connect"
 	"github.com/Adeptus-Astartes/distributed-rate-limiter/internal/config"
 	"github.com/Adeptus-Astartes/distributed-rate-limiter/internal/resilience"
+	"github.com/Adeptus-Astartes/distributed-rate-limiter/internal/telemetry"
 	"github.com/Adeptus-Astartes/distributed-rate-limiter/pkg/limiter"
 )
 
@@ -25,29 +30,44 @@ type Rules interface {
 }
 
 type Limiter interface {
-	AllowN(ctx context.Context, key string, limit limiter.Limit, n int64, policy resilience.Policy) (limiter.Result, error)
+	AllowN(ctx context.Context, key string, limit limiter.Limit, n int64, policy resilience.Policy) (resilience.Decision, error)
 }
 
 type Server struct {
-	rules   Rules
-	limiter Limiter
-	health  *grpchealth.StaticChecker
+	rules     Rules
+	limiter   Limiter
+	health    *grpchealth.StaticChecker
+	metrics   *metrics
+	telemetry *otelconnect.Interceptor
 }
 
 var _ ratelimiterv1connect.RateLimitServiceHandler = (*Server)(nil)
 
-func New(rules Rules, lim Limiter) *Server {
-	return &Server{
-		rules:   rules,
-		limiter: lim,
-		health:  grpchealth.NewStaticChecker(ratelimiterv1connect.RateLimitServiceName, envoyServiceName),
+func New(rules Rules, lim Limiter) (*Server, error) {
+	m, err := newMetrics()
+	if err != nil {
+		return nil, err
 	}
+	interceptor, err := otelconnect.NewInterceptor(
+		otelconnect.WithDurationHistogramOptions(metric.WithExplicitBucketBoundaries(telemetry.LatencyBuckets...)),
+	)
+	if err != nil {
+		return nil, fmt.Errorf(logPrefix+"otel interceptor: %w", err)
+	}
+	return &Server{
+		rules:     rules,
+		limiter:   lim,
+		health:    grpchealth.NewStaticChecker(ratelimiterv1connect.RateLimitServiceName, envoyServiceName),
+		metrics:   m,
+		telemetry: interceptor,
+	}, nil
 }
 
 func (s *Server) Handler() http.Handler {
+	interceptors := connect.WithInterceptors(s.telemetry)
 	mux := http.NewServeMux()
-	mux.Handle(ratelimiterv1connect.NewRateLimitServiceHandler(s))
-	mux.Handle(envoyProcedure, connect.NewUnaryHandler(envoyProcedure, s.ShouldRateLimit))
+	mux.Handle(ratelimiterv1connect.NewRateLimitServiceHandler(s, interceptors))
+	mux.Handle(envoyProcedure, connect.NewUnaryHandler(envoyProcedure, s.ShouldRateLimit, interceptors))
 	mux.Handle(grpchealth.NewHandler(s.health))
 
 	reflector := grpcreflect.NewStaticReflector(ratelimiterv1connect.RateLimitServiceName, envoyServiceName)
@@ -95,7 +115,10 @@ func (s *Server) decide(ctx context.Context, cfg *config.Config, descriptor conf
 		return nil, limiter.Result{}, nil
 	}
 
-	res, err := s.limiter.AllowN(ctx, rule.Key(cfg.Domain, descriptor), rule.Limit(), hits, rule.OnFailure)
+	start := time.Now()
+	decision, err := s.limiter.AllowN(ctx, rule.Key(cfg.Domain, descriptor), rule.Limit(), hits, rule.OnFailure)
+	s.metrics.observe(ctx, rule, decision, err, time.Since(start))
+	res := decision.Result
 	if errors.Is(err, limiter.ErrInvalidLimit) {
 		return nil, limiter.Result{}, connect.NewError(connect.CodeInvalidArgument, err)
 	}

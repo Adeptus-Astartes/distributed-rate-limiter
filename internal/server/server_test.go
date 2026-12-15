@@ -43,7 +43,10 @@ func startServer(t *testing.T) string {
 	lim, err := limiter.NewRedis(t.Context(), redistest.Client(t))
 	require.NoError(t, err)
 
-	srv := httptest.NewUnstartedServer(server.New(staticRules{cfg}, resilience.New(lim)).Handler())
+	rateLimitServer, err := server.New(staticRules{cfg}, resilience.New(lim))
+	require.NoError(t, err)
+
+	srv := httptest.NewUnstartedServer(rateLimitServer.Handler())
 	srv.Config.Protocols = new(http.Protocols)
 	srv.Config.Protocols.SetHTTP1(true)
 	srv.Config.Protocols.SetUnencryptedHTTP2(true)
@@ -158,9 +161,12 @@ func TestServe_ShutsDownGracefully(t *testing.T) {
 	ln, err := new(net.ListenConfig).Listen(t.Context(), "tcp", "127.0.0.1:0")
 	require.NoError(t, err)
 
+	srv, err := server.New(staticRules{cfg}, resilience.New(lim))
+	require.NoError(t, err)
+
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan error, 1)
-	go func() { done <- server.New(staticRules{cfg}, resilience.New(lim)).Serve(ctx, ln) }()
+	go func() { done <- srv.Serve(ctx, ln) }()
 
 	client := ratelimiterv1connect.NewRateLimitServiceClient(http.DefaultClient, "http://"+ln.Addr().String())
 	require.Eventually(t, func() bool {
