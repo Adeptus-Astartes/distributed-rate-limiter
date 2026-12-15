@@ -39,18 +39,16 @@ func StartCluster(t *testing.T) []string {
 	}
 
 	ctr, err := testcontainers.GenericContainer(t.Context(), testcontainers.GenericContainerRequest{
-		ContainerRequest: testcontainers.ContainerRequest{
-			Image:        Image,
-			Entrypoint:   []string{"sh", "/start.sh"},
-			Env:          map[string]string{"CLUSTER_PORTS": strings.Join(ports, " ")},
-			ExposedPorts: exposed,
-			Files: []testcontainers.ContainerFile{
-				{HostFilePath: clusterScript(), ContainerFilePath: "/start.sh", FileMode: 0o755},
-			},
-			HostConfigModifier: func(hc *container.HostConfig) { hc.PortBindings = bindings },
-			WaitingFor:         wait.ForLog("CLUSTER READY").WithStartupTimeout(time.Minute),
+		Image:        Image,
+		Entrypoint:   []string{"sh", "/start.sh"},
+		Env:          map[string]string{"CLUSTER_PORTS": strings.Join(ports, " ")},
+		ExposedPorts: exposed,
+		Files: []testcontainers.ContainerFile{
+			{HostFilePath: clusterScript(), ContainerFilePath: "/start.sh", FileMode: 0o755},
 		},
-		Started: true,
+		HostConfigModifier: func(hc *container.HostConfig) { hc.PortBindings = bindings },
+		WaitingFor:         wait.ForLog("CLUSTER READY").WithStartupTimeout(time.Minute),
+		Started:            true,
 	})
 	testcontainers.CleanupContainer(t, ctr)
 	require.NoError(t, err)

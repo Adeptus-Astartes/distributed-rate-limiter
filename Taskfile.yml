@@ -51,6 +51,21 @@ tasks:
     cmds:
       - docker compose -f deploy/compose.yaml exec redis redis-cli
 
+  generate:
+    desc: Generate Go code from protos
+    cmds:
+      - buf lint
+      - buf generate
+
+  check:
+    desc: "Send one rate limit check, e.g. task check -- user_id=42"
+    cmds:
+      - |
+        entries=$(printf '%s\n' {{.CLI_ARGS}} | awk -F= 'NF==2 {printf "%s\"%s\":\"%s\"", sep, $1, $2; sep=","}')
+        curl -s -i -X POST http://localhost:8080/ratelimiter.v1.RateLimitService/Check \
+          -H 'Content-Type: application/json' -d "{\"entries\":{${entries}}}"
+        echo
+
   lint:
     desc: Run golangci-lint
     cmds:
