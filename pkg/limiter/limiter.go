@@ -13,6 +13,7 @@ const (
 	FixedWindow Algorithm = "fixed_window"
 	TokenBucket Algorithm = "token_bucket"
 	GCRA        Algorithm = "gcra"
+	SlidingWindowLog     Algorithm = "sliding_window_log"
 )
 
 var ErrInvalidLimit = errors.New("[limiter] invalid limit")
@@ -25,10 +26,13 @@ type Limit struct {
 }
 
 func (l Limit) Capacity() int64 {
-	if l.Algorithm == FixedWindow || l.Burst == 0 {
-		return l.Rate
+	switch l.Algorithm {
+	case TokenBucket, GCRA:
+		if l.Burst > 0 {
+			return l.Burst
+		}
 	}
-	return l.Burst
+	return l.Rate
 }
 
 type Result struct {

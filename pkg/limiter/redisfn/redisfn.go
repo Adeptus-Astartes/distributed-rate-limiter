@@ -9,4 +9,5 @@ const (
 	FixedWindow = "rl_fixed_window"
 	TokenBucket = "rl_token_bucket"
 	GCRA        = "rl_gcra"
+	SlidingWindowLog     = "rl_sliding_window_log"
 )

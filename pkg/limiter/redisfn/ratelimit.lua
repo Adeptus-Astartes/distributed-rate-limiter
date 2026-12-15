@@ -102,6 +102,40 @@ local function gcra(keys, args)
   return {1, math.floor((now - allow_at) / interval), reset, 0}
 end
 
+-- Sliding window log: keeps the timestamp of every allowed request in a
+-- sorted set and counts those inside the last `window` ms. Exact, with no
+-- boundary bursts, but memory grows with the limit (one entry per request).
+-- KEYS[1] sorted set, score = request time in ms
+-- ARGV[1] limit, ARGV[2] window in ms, ARGV[3] hits
+local function sliding_window_log(keys, args)
+  local key = keys[1]
+  local limit = tonumber(args[1])
+  local window = tonumber(args[2])
+  local hits = tonumber(args[3])
+
+  local now = now_ms()
+  redis.call('ZREMRANGEBYSCORE', key, '-inf', now - window)
+  local count = redis.call('ZCARD', key)
+
+  if count + hits > limit then
+    -- The request fits once enough of the oldest entries have aged out.
+    local idx = count + hits - limit - 1
+    local blocker = redis.call('ZRANGE', key, idx, idx, 'WITHSCORES')
+    local newest = redis.call('ZRANGE', key, -1, -1, 'WITHSCORES')
+    local retry = math.ceil(tonumber(blocker[2]) + window - now)
+    local reset = math.ceil(tonumber(newest[2]) + window - now)
+    return {0, math.max(limit - count, 0), reset, math.max(retry, 1)}
+  end
+
+  -- Members must be unique; count grows within one timestamp, so
+  -- (now, count + i) never repeats.
+  for i = 1, hits do
+    redis.call('ZADD', key, now, string.format('%.3f-%d', now, count + i))
+  end
+  redis.call('PEXPIRE', key, window)
+  return {1, limit - count - hits, window, 0}
+end
 redis.register_function('rl_fixed_window', fixed_window)
 redis.register_function('rl_token_bucket', token_bucket)
 redis.register_function('rl_gcra', gcra)
+redis.register_function('rl_sliding_window_log', sliding_window_log)
