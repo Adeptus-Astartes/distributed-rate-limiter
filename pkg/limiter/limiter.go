@@ -11,6 +11,7 @@ type Algorithm string
 
 const (
 	FixedWindow Algorithm = "fixed_window"
+	TokenBucket Algorithm = "token_bucket"
 )
 
 var ErrInvalidLimit = errors.New("[limiter] invalid limit")
@@ -19,6 +20,14 @@ type Limit struct {
 	Algorithm Algorithm
 	Rate      int64
 	Period    time.Duration
+	Burst     int64
+}
+
+func (l Limit) Capacity() int64 {
+	if l.Algorithm == FixedWindow || l.Burst == 0 {
+		return l.Rate
+	}
+	return l.Burst
 }
 
 type Result struct {
@@ -42,10 +51,12 @@ func (l Limit) validate(n int64) error {
 		return fmt.Errorf("%w: rate must be positive, got %d", ErrInvalidLimit, l.Rate)
 	case l.Period < time.Millisecond:
 		return fmt.Errorf("%w: period must be at least 1ms, got %s", ErrInvalidLimit, l.Period)
+	case l.Burst < 0:
+		return fmt.Errorf("%w: burst must not be negative, got %d", ErrInvalidLimit, l.Burst)
 	case n <= 0:
 		return fmt.Errorf("%w: n must be positive, got %d", ErrInvalidLimit, n)
-	case n > l.Rate:
-		return fmt.Errorf("%w: n=%d exceeds rate %d and can never be allowed", ErrInvalidLimit, n, l.Rate)
+	case n > l.Capacity():
+		return fmt.Errorf("%w: n=%d exceeds capacity %d and can never be allowed", ErrInvalidLimit, n, l.Capacity())
 	}
 	return nil
 }

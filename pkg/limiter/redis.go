@@ -61,17 +61,19 @@ func (l *RedisLimiter) AllowN(ctx context.Context, key string, limit Limit, n in
 		return Result{}, err
 	}
 
+	rate := strconv.FormatInt(limit.Rate, 10)
+	period := strconv.FormatInt(limit.Period.Milliseconds(), 10)
+	capacity := strconv.FormatInt(limit.Capacity(), 10)
+	hits := strconv.FormatInt(n, 10)
+
 	var fn string
 	var args []string
 
 	switch limit.Algorithm {
 	case FixedWindow:
-		fn = redisfn.FixedWindow
-		args = []string{
-			strconv.FormatInt(limit.Rate, 10),
-			strconv.FormatInt(limit.Period.Milliseconds(), 10),
-			strconv.FormatInt(n, 10),
-		}
+		fn, args = redisfn.FixedWindow, []string{rate, period, hits}
+	case TokenBucket:
+		fn, args = redisfn.TokenBucket, []string{rate, period, capacity, hits}
 	default:
 		return Result{}, fmt.Errorf("%w: unknown algorithm %q", ErrInvalidLimit, limit.Algorithm)
 	}
@@ -85,7 +87,7 @@ func (l *RedisLimiter) AllowN(ctx context.Context, key string, limit Limit, n in
 	}
 	return Result{
 		Allowed:    vals[0] == 1,
-		Limit:      limit.Rate,
+		Limit:      limit.Capacity(),
 		Remaining:  vals[1],
 		ResetAfter: time.Duration(vals[2]) * time.Millisecond,
 		RetryAfter: time.Duration(vals[3]) * time.Millisecond,
