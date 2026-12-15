@@ -1,0 +1,40 @@
+domain: api
+
+rules:
+  - name: per-user
+    descriptors:
+      user_id: "*"
+    algorithm: gcra
+    rate: 100
+    period: 1m
+    burst: 20
+
+  - name: vip-user
+    descriptors:
+      user_id: vip
+    algorithm: token_bucket
+    rate: 1000
+    period: 1m
+    burst: 200
+
+  - name: per-ip-login
+    descriptors:
+      remote_ip: "*"
+      path: /login
+    algorithm: sliding_window_log
+    rate: 5
+    period: 1m
+
+  - name: per-ip
+    descriptors:
+      remote_ip: "*"
+    algorithm: sliding_window_counter
+    rate: 300
+    period: 1m
+
+  - name: global
+    descriptors:
+      tenant: "*"
+    algorithm: fixed_window
+    rate: 10000
+    period: 1s

@@ -45,10 +45,10 @@ func NewRedis(ctx context.Context, client rueidis.Client, opts ...Option) (*Redi
 
 func (l *RedisLimiter) Load(ctx context.Context) error {
 	for addr, node := range l.client.Nodes() {
-		
+
 		primary, err := isPrimary(ctx, node)
 		if err != nil {
-			return fmt.Errorf(logPrefix + "role of %s: %w", addr, err)
+			return fmt.Errorf(logPrefix+"role of %s: %w", addr, err)
 		}
 		if !primary {
 			continue
@@ -56,7 +56,7 @@ func (l *RedisLimiter) Load(ctx context.Context) error {
 
 		cmd := node.B().FunctionLoad().Replace().FunctionCode(redisfn.Library).Build()
 		if err := node.Do(ctx, cmd).Error(); err != nil {
-			return fmt.Errorf(logPrefix + "load functions on %s: %w", addr, err)
+			return fmt.Errorf(logPrefix+"load functions on %s: %w", addr, err)
 		}
 	}
 	return nil
@@ -139,7 +139,7 @@ func (l *RedisLimiter) fcall(ctx context.Context, fn, key string, args []string)
 		vals, err = do()
 	}
 	if err != nil {
-		return nil, fmt.Errorf(logPrefix + "fcall %s: %w", fn, err)
+		return nil, fmt.Errorf(logPrefix+"fcall %s: %w", fn, err)
 	}
 	return vals, nil
 }

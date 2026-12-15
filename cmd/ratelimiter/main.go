@@ -9,6 +9,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/Adeptus-Astartes/distributed-rate-limiter/internal/config"
 	"github.com/Adeptus-Astartes/distributed-rate-limiter/internal/redisx"
 	"github.com/Adeptus-Astartes/distributed-rate-limiter/pkg/limiter"
 )
@@ -30,6 +31,20 @@ func run() int {
 
 	slog.Info(logPrefix+"starting", "version", version)
 
+	configPath := envOr("CONFIG_PATH", "config/rules.yaml")
+	rules, err := config.NewStore(configPath)
+	if err != nil {
+		slog.Error(logPrefix+"loading config failed", "path", configPath, "err", err)
+		return 1
+	}
+	cfg := rules.Current()
+	slog.Info(logPrefix+"config loaded", "path", configPath, "domain", cfg.Domain, "rules", len(cfg.Rules))
+	go func() {
+		if err := rules.Watch(ctx); err != nil {
+			slog.Error(logPrefix+"config watcher stopped", "err", err)
+		}
+	}()
+
 	addrs := strings.Split(envOr("REDIS_ADDRS", "localhost:6379"), ",")
 	connectCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	client, err := redisx.New(connectCtx, redisx.Config{
@@ -48,10 +63,10 @@ func run() int {
 		slog.Error(logPrefix+"loading redis functions failed", "err", err)
 		return 1
 	}
-	slog.Info(logPrefix + "redis functions loaded")
+	slog.Info(logPrefix+"redis functions loaded")
 
 	<-ctx.Done()
-	slog.Info(logPrefix + "exit")
+	slog.Info(logPrefix+"exit")
 	return 0
 }
 

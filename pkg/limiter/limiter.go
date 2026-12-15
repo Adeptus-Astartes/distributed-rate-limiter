@@ -51,6 +51,21 @@ type Limiter interface {
 	AllowN(ctx context.Context, key string, limit Limit, n int64) (Result, error)
 }
 
+func (a Algorithm) Valid() bool {
+	switch a {
+	case FixedWindow, TokenBucket, GCRA, SlidingWindowCounter, SlidingWindowLog:
+		return true
+	}
+	return false
+}
+
+func (l Limit) Validate() error {
+	if !l.Algorithm.Valid() {
+		return fmt.Errorf("%w: unknown algorithm %q", ErrInvalidLimit, l.Algorithm)
+	}
+	return l.validate(1)
+}
+
 func (l Limit) validate(n int64) error {
 	switch {
 	case l.Rate <= 0:
