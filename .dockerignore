@@ -1,0 +1,9 @@
+.git
+.cursor
+.github
+bin
+deploy
+loadtest
+*.md
+Dockerfile
+.dockerignore

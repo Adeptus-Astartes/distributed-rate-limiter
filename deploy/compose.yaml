@@ -1,5 +1,21 @@
 name: ratelimiter
 
+x-redis-node: &redis-node
+  image: redis:8-alpine
+  profiles: ["stack"]
+  entrypoint:
+    - sh
+    - -c
+    - >-
+      exec redis-server --port 6379 --cluster-enabled yes --protected-mode no --cluster-bus-port-protected-mode no
+      --cluster-announce-hostname "$$(hostname)" --cluster-preferred-endpoint-type hostname
+      --appendonly no --save "" --repl-diskless-sync-delay 0
+  healthcheck:
+    test: ["CMD", "redis-cli", "ping"]
+    interval: 2s
+    timeout: 2s
+    retries: 15
+
 services:
   redis:
     image: redis:8-alpine
@@ -26,9 +42,51 @@ services:
       timeout: 2s
       retries: 30
 
+  redis-node-0: { <<: *redis-node, hostname: redis-node-0 }
+  redis-node-1: { <<: *redis-node, hostname: redis-node-1 }
+  redis-node-2: { <<: *redis-node, hostname: redis-node-2 }
+  redis-node-3: { <<: *redis-node, hostname: redis-node-3 }
+  redis-node-4: { <<: *redis-node, hostname: redis-node-4 }
+  redis-node-5: { <<: *redis-node, hostname: redis-node-5 }
+
+  redis-cluster-init:
+    image: redis:8-alpine
+    profiles: ["stack"]
+    entrypoint: ["sh", "/init.sh"]
+    volumes:
+      - ./redis-cluster/init.sh:/init.sh:ro
+    depends_on:
+      redis-node-0: { condition: service_healthy }
+      redis-node-1: { condition: service_healthy }
+      redis-node-2: { condition: service_healthy }
+      redis-node-3: { condition: service_healthy }
+      redis-node-4: { condition: service_healthy }
+      redis-node-5: { condition: service_healthy }
+
+  ratelimiter:
+    build:
+      context: ..
+      args:
+        VERSION: ${VERSION:-compose}
+    image: ratelimiter:local
+    profiles: ["stack"]
+    deploy:
+      replicas: 2
+    environment:
+      REDIS_ADDRS: redis-node-0:6379,redis-node-1:6379,redis-node-2:6379
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
+      OTEL_METRIC_EXPORT_INTERVAL: "5000"
+    volumes:
+      - ../config:/config:ro
+    ports:
+      - "8080-8081:8080"
+    depends_on:
+      redis-cluster-init: { condition: service_completed_successfully }
+      otel-collector: { condition: service_started, required: false }
+
   envoy:
     image: envoyproxy/envoy:v1.40-latest
-    profiles: ["envoy"]
+    profiles: ["envoy", "stack"]
     command: ["envoy", "-c", "/etc/envoy/envoy.yaml", "--log-level", "warn"]
     volumes:
       - ./envoy/envoy.yaml:/etc/envoy/envoy.yaml:ro
@@ -42,7 +100,7 @@ services:
 
   app:
     image: traefik/whoami:v1.12
-    profiles: ["envoy"]
+    profiles: ["envoy", "stack"]
 
   otel-collector:
     image: otel/opentelemetry-collector-contrib:0.167.0

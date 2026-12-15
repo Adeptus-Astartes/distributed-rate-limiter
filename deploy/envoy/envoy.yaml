@@ -65,10 +65,23 @@ static_resources:
           "@type": type.googleapis.com/envoy.extensions.upstreams.http.v3.HttpProtocolOptions
           explicit_http_config:
             http2_protocol_options: {}
+      health_checks:
+        - timeout: 1s
+          interval: 2s
+          unhealthy_threshold: 2
+          healthy_threshold: 1
+          grpc_health_check:
+            service_name: envoy.service.ratelimit.v3.RateLimitService
       load_assignment:
         cluster_name: ratelimiter
         endpoints:
-          - lb_endpoints:
+          - priority: 0
+            lb_endpoints:
+              - endpoint:
+                  address:
+                    socket_address: { address: ratelimiter, port_value: 8080 }
+          - priority: 1
+            lb_endpoints:
               - endpoint:
                   address:
                     socket_address: { address: host.docker.internal, port_value: 8080 }

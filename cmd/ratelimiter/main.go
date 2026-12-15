@@ -26,6 +26,14 @@ func main() {
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
 	slog.SetDefault(logger)
 
+	if len(os.Args) > 1 && os.Args[1] == "healthcheck" {
+		if err := healthcheck(envOr("HTTP_ADDR", ":8080")); err != nil {
+			slog.Error(logPrefix+"healthcheck failed", "err", err)
+			os.Exit(1)
+		}
+		return
+	}
+
 	os.Exit(run())
 }
 
