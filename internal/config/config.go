@@ -14,6 +14,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
+	"github.com/Adeptus-Astartes/distributed-rate-limiter/internal/resilience"
 	"github.com/Adeptus-Astartes/distributed-rate-limiter/pkg/limiter"
 )
 
@@ -35,6 +36,7 @@ type Rule struct {
 	Rate        int64             `yaml:"rate"`
 	Period      time.Duration     `yaml:"period"`
 	Burst       int64             `yaml:"burst"`
+	OnFailure   resilience.Policy `yaml:"on_failure"`
 }
 
 type Descriptor map[string]string
@@ -54,6 +56,11 @@ func Parse(data []byte) (*Config, error) {
 	var cfg Config
 	if err := dec.Decode(&cfg); err != nil {
 		return nil, fmt.Errorf(logPrefix+"decode: %w", err)
+	}
+	for i := range cfg.Rules {
+		if cfg.Rules[i].OnFailure == "" {
+			cfg.Rules[i].OnFailure = resilience.FailLocal
+		}
 	}
 	if err := cfg.validate(); err != nil {
 		return nil, err
@@ -159,6 +166,9 @@ func (c *Config) validate() error {
 
 		if err := r.Limit().Validate(); err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", where, err))
+		}
+		if !r.OnFailure.Valid() {
+			errs = append(errs, fmt.Errorf("%s: on_failure must be open, closed or local, got %q", where, r.OnFailure))
 		}
 	}
 

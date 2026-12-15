@@ -14,6 +14,7 @@ import (
 	ratelimiterv1 "github.com/Adeptus-Astartes/distributed-rate-limiter/gen/ratelimiter/v1"
 	"github.com/Adeptus-Astartes/distributed-rate-limiter/gen/ratelimiter/v1/ratelimiterv1connect"
 	"github.com/Adeptus-Astartes/distributed-rate-limiter/internal/config"
+	"github.com/Adeptus-Astartes/distributed-rate-limiter/internal/resilience"
 	"github.com/Adeptus-Astartes/distributed-rate-limiter/pkg/limiter"
 )
 
@@ -23,15 +24,19 @@ type Rules interface {
 	Current() *config.Config
 }
 
+type Limiter interface {
+	AllowN(ctx context.Context, key string, limit limiter.Limit, n int64, policy resilience.Policy) (limiter.Result, error)
+}
+
 type Server struct {
 	rules   Rules
-	limiter limiter.Limiter
+	limiter Limiter
 	health  *grpchealth.StaticChecker
 }
 
 var _ ratelimiterv1connect.RateLimitServiceHandler = (*Server)(nil)
 
-func New(rules Rules, lim limiter.Limiter) *Server {
+func New(rules Rules, lim Limiter) *Server {
 	return &Server{
 		rules:   rules,
 		limiter: lim,
@@ -90,7 +95,7 @@ func (s *Server) decide(ctx context.Context, cfg *config.Config, descriptor conf
 		return nil, limiter.Result{}, nil
 	}
 
-	res, err := s.limiter.AllowN(ctx, rule.Key(cfg.Domain, descriptor), rule.Limit(), hits)
+	res, err := s.limiter.AllowN(ctx, rule.Key(cfg.Domain, descriptor), rule.Limit(), hits, rule.OnFailure)
 	if errors.Is(err, limiter.ErrInvalidLimit) {
 		return nil, limiter.Result{}, connect.NewError(connect.CodeInvalidArgument, err)
 	}

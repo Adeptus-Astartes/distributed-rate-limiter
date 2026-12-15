@@ -24,6 +24,7 @@ rules:
     algorithm: sliding_window_log
     rate: 5
     period: 1m
+    on_failure: closed
 
   - name: per-ip
     descriptors:
@@ -38,3 +39,4 @@ rules:
     algorithm: fixed_window
     rate: 10000
     period: 1s
+    on_failure: open
