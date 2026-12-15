@@ -1,0 +1,51 @@
+package limiter
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+)
+
+type Algorithm string
+
+const (
+	FixedWindow Algorithm = "fixed_window"
+)
+
+var ErrInvalidLimit = errors.New("[limiter] invalid limit")
+
+type Limit struct {
+	Algorithm Algorithm
+	Rate      int64
+	Period    time.Duration
+}
+
+type Result struct {
+	Allowed    bool
+	Limit      int64
+	Remaining  int64
+	ResetAfter time.Duration
+	RetryAfter time.Duration
+}
+
+type Limiter interface {
+	// Allow is AllowN with n = 1.
+	Allow(ctx context.Context, key string, limit Limit) (Result, error)
+	// AllowN consumes n units of the limit if they are all available.
+	AllowN(ctx context.Context, key string, limit Limit, n int64) (Result, error)
+}
+
+func (l Limit) validate(n int64) error {
+	switch {
+	case l.Rate <= 0:
+		return fmt.Errorf("%w: rate must be positive, got %d", ErrInvalidLimit, l.Rate)
+	case l.Period < time.Millisecond:
+		return fmt.Errorf("%w: period must be at least 1ms, got %s", ErrInvalidLimit, l.Period)
+	case n <= 0:
+		return fmt.Errorf("%w: n must be positive, got %d", ErrInvalidLimit, n)
+	case n > l.Rate:
+		return fmt.Errorf("%w: n=%d exceeds rate %d and can never be allowed", ErrInvalidLimit, n, l.Rate)
+	}
+	return nil
+}

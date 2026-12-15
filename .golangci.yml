@@ -29,6 +29,9 @@ linters:
         linters:
           - gosec
           - unparam
+      - linters:
+          - revive
+        text: "^(package-comments|exported):"
 
 formatters:
   enable:

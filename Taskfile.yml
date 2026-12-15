@@ -7,19 +7,34 @@ vars:
 
 tasks:
   build:
-    desc: Build the ratelimiter binary
+    desc: Build the rate limiter binary
     cmds:
       - go build -ldflags "-X main.version={{.VERSION}}" -o {{.BIN}} ./cmd/ratelimiter
 
   run:
-    desc: Run the ratelimiter locally
+    desc: Run the rate limiter locally
     cmds:
       - go run ./cmd/ratelimiter
 
   test:
-    desc: Run unit tests with the race detector
+    desc: Run tests with the race detector (Redis tests need Docker)
     cmds:
       - go test -race -count=1 ./...
+
+  up:
+    desc: Start local Redis
+    cmds:
+      - docker compose -f deploy/compose.yaml up -d --wait
+
+  down:
+    desc: Stop local stack and remove volumes
+    cmds:
+      - docker compose -f deploy/compose.yaml down -v
+
+  redis-cli:
+    desc: Open redis-cli against local Redis
+    cmds:
+      - docker compose -f deploy/compose.yaml exec redis redis-cli
 
   lint:
     desc: Run golangci-lint
