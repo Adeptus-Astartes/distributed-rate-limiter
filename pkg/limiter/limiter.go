@@ -10,9 +10,10 @@ import (
 type Algorithm string
 
 const (
-	FixedWindow Algorithm = "fixed_window"
-	TokenBucket Algorithm = "token_bucket"
-	GCRA        Algorithm = "gcra"
+	FixedWindow          Algorithm = "fixed_window"
+	TokenBucket          Algorithm = "token_bucket"
+	GCRA                 Algorithm = "gcra"
+	SlidingWindowCounter Algorithm = "sliding_window_counter"
 	SlidingWindowLog     Algorithm = "sliding_window_log"
 )
 

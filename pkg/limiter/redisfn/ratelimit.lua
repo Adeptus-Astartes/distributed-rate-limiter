@@ -135,7 +135,51 @@ local function sliding_window_log(keys, args)
   redis.call('PEXPIRE', key, window)
   return {1, limit - count - hits, window, 0}
 end
+
+-- Sliding window counter: approximates a sliding window from two fixed
+-- window counters. The previous window's count is weighted by how much of
+-- it still overlaps the sliding window:
+--   estimate = previous * (1 - elapsed_fraction) + current
+-- Constant memory (two numbers) with accuracy close to the log version.
+-- KEYS[1] hash, field = window index, value = count
+-- ARGV[1] limit, ARGV[2] window in ms, ARGV[3] hits
+local function sliding_window_counter(keys, args)
+  local key = keys[1]
+  local limit = tonumber(args[1])
+  local window = tonumber(args[2])
+  local hits = tonumber(args[3])
+
+  local now = now_ms()
+  local cur = math.floor(now / window)
+  local elapsed = (now % window) / window
+  local counts = redis.call('HMGET', key, tostring(cur), tostring(cur - 1))
+  local cur_count = tonumber(counts[1]) or 0
+  local prev_count = tonumber(counts[2]) or 0
+  local estimate = prev_count * (1 - elapsed) + cur_count
+
+  if estimate + hits > limit then
+    local wait
+    local room = limit - hits - cur_count
+    if room >= 0 and prev_count > 0 then
+      -- Fits later in this window, once the previous window's weight drops enough.
+      wait = (1 - room / prev_count) - elapsed
+    else
+      -- Must wait for the next window, where the current count becomes "previous".
+      wait = (1 - elapsed) + math.max(1 - (limit - hits) / cur_count, 0)
+    end
+    local reset = cur_count > 0 and (2 - elapsed) or (1 - elapsed)
+    return {0, math.max(math.floor(limit - estimate), 0),
+      math.ceil(reset * window), math.max(math.ceil(wait * window), 1)}
+  end
+
+  redis.call('HINCRBY', key, tostring(cur), hits)
+  redis.call('HDEL', key, tostring(cur - 2))
+  redis.call('PEXPIRE', key, 2 * window)
+  return {1, math.floor(limit - estimate - hits), math.ceil((2 - elapsed) * window), 0}
+end
+
 redis.register_function('rl_fixed_window', fixed_window)
 redis.register_function('rl_token_bucket', token_bucket)
 redis.register_function('rl_gcra', gcra)
 redis.register_function('rl_sliding_window_log', sliding_window_log)
+redis.register_function('rl_sliding_window_counter', sliding_window_counter)

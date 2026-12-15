@@ -76,6 +76,8 @@ func (l *RedisLimiter) AllowN(ctx context.Context, key string, limit Limit, n in
 		fn, args = redisfn.TokenBucket, []string{rate, period, capacity, hits}
 	case GCRA:
 		fn, args = redisfn.GCRA, []string{rate, period, capacity, hits}
+	case SlidingWindowCounter:
+		fn, args = redisfn.SlidingWindowCounter, []string{rate, period, hits}
 	case SlidingWindowLog:
 		fn, args = redisfn.SlidingWindowLog, []string{rate, period, hits}
 	default:
