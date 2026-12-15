@@ -12,6 +12,7 @@ import (
 
 	"github.com/Adeptus-Astartes/distributed-rate-limiter/internal/config"
 	"github.com/Adeptus-Astartes/distributed-rate-limiter/internal/redisx"
+	"github.com/Adeptus-Astartes/distributed-rate-limiter/internal/resilience"
 	"github.com/Adeptus-Astartes/distributed-rate-limiter/internal/server"
 	"github.com/Adeptus-Astartes/distributed-rate-limiter/pkg/limiter"
 )
@@ -74,7 +75,7 @@ func run() int {
 		slog.Error(logPrefix+"listen failed", "addr", httpAddr, "err", err)
 		return 1
 	}
-	if err := server.New(rules, lim).Serve(ctx, ln); err != nil {
+	if err := server.New(rules, resilience.New(lim)).Serve(ctx, ln); err != nil {
 		slog.Error(logPrefix+"server failed", "err", err)
 		return 1
 	}

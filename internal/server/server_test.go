@@ -17,6 +17,7 @@ import (
 	"github.com/Adeptus-Astartes/distributed-rate-limiter/gen/ratelimiter/v1/ratelimiterv1connect"
 	"github.com/Adeptus-Astartes/distributed-rate-limiter/internal/config"
 	"github.com/Adeptus-Astartes/distributed-rate-limiter/internal/redistest"
+	"github.com/Adeptus-Astartes/distributed-rate-limiter/internal/resilience"
 	"github.com/Adeptus-Astartes/distributed-rate-limiter/internal/server"
 	"github.com/Adeptus-Astartes/distributed-rate-limiter/pkg/limiter"
 )
@@ -42,7 +43,7 @@ func startServer(t *testing.T) string {
 	lim, err := limiter.NewRedis(t.Context(), redistest.Client(t))
 	require.NoError(t, err)
 
-	srv := httptest.NewUnstartedServer(server.New(staticRules{cfg}, lim).Handler())
+	srv := httptest.NewUnstartedServer(server.New(staticRules{cfg}, resilience.New(lim)).Handler())
 	srv.Config.Protocols = new(http.Protocols)
 	srv.Config.Protocols.SetHTTP1(true)
 	srv.Config.Protocols.SetUnencryptedHTTP2(true)
@@ -159,7 +160,7 @@ func TestServe_ShutsDownGracefully(t *testing.T) {
 
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan error, 1)
-	go func() { done <- server.New(staticRules{cfg}, lim).Serve(ctx, ln) }()
+	go func() { done <- server.New(staticRules{cfg}, resilience.New(lim)).Serve(ctx, ln) }()
 
 	client := ratelimiterv1connect.NewRateLimitServiceClient(http.DefaultClient, "http://"+ln.Addr().String())
 	require.Eventually(t, func() bool {

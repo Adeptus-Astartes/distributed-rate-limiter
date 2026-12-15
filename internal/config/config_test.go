@@ -1,12 +1,14 @@
 package config_test
 
 import (
+	"slices"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/require"
 
 	"github.com/Adeptus-Astartes/distributed-rate-limiter/internal/config"
+	"github.com/Adeptus-Astartes/distributed-rate-limiter/internal/resilience"
 	"github.com/Adeptus-Astartes/distributed-rate-limiter/pkg/limiter"
 )
 
@@ -38,6 +40,23 @@ rules:
 		Period:    90 * time.Second,
 		Burst:     20,
 	}, rule.Limit())
+	require.Equal(t, resilience.FailLocal, rule.OnFailure)
+}
+
+func TestParse_FailurePolicy(t *testing.T) {
+	cfg, err := config.Load("../../config/rules.yaml")
+	require.NoError(t, err)
+
+	cases := map[string]resilience.Policy{
+		"per-user":     resilience.FailLocal,
+		"per-ip-login": resilience.FailClosed,
+		"global":       resilience.FailOpen,
+	}
+	for name, want := range cases {
+		i := slices.IndexFunc(cfg.Rules, func(r config.Rule) bool { return r.Name == name })
+		require.NotEqual(t, -1, i, name)
+		require.Equal(t, want, cfg.Rules[i].OnFailure, name)
+	}
 }
 
 func TestMatch_PicksMostSpecificRule(t *testing.T) {
@@ -129,6 +148,10 @@ rules:
 domain: api
 rules:
   - {name: r, descriptors: {user_id: "*"}, algorithm: gcra, rate: 1, period: soon}`, "decode"},
+		"unknown failure policy": {`
+domain: api
+rules:
+  - {name: r, descriptors: {user_id: "*"}, algorithm: gcra, rate: 1, period: 1m, on_failure: maybe}`, "on_failure must be"},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
