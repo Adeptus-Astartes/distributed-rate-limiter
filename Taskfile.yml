@@ -107,10 +107,34 @@ tasks:
           -H 'Content-Type: application/json' -d "{\"entries\":{${entries}}}"
         echo
 
+  ci:
+    desc: Run the CI checks locally (lint, tidy, proto, generated code, tests)
+    cmds:
+      - task: lint
+      - go mod tidy -diff
+      - buf lint
+      - buf format --diff --exit-code
+      - buf generate
+      - git diff --exit-code gen/
+      - task: test
+
   lint:
     desc: Run golangci-lint
     cmds:
       - golangci-lint run ./...
+
+  ci:
+    desc: Run the same checks as GitHub Actions (except multi-arch docker and e2e)
+    cmds:
+      - task: lint
+      - go mod tidy -diff
+      - buf lint
+      - buf format --exit-code
+      - buf generate
+      - git diff --exit-code gen/
+      - test -z "$(git status --porcelain gen/)"
+      - go test -race -count=1 ./...
+      - task: docker-build
 
   fmt:
     desc: Format code

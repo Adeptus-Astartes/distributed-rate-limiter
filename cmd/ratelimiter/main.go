@@ -92,7 +92,7 @@ func run() int {
 		slog.Error(logPrefix+"loading redis functions failed", "err", err)
 		return 1
 	}
-	slog.Info(logPrefix+"redis functions loaded")
+	slog.Info(logPrefix + "redis functions loaded")
 
 	httpAddr := envOr("HTTP_ADDR", ":8080")
 	ln, err := new(net.ListenConfig).Listen(ctx, "tcp", httpAddr)
@@ -110,7 +110,7 @@ func run() int {
 		return 1
 	}
 
-	slog.Info(logPrefix+"exit")
+	slog.Info(logPrefix + "exit")
 	return 0
 }
 
