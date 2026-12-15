@@ -24,7 +24,7 @@ type Config struct {
 
 func New(ctx context.Context, cfg Config) (rueidis.Client, error) {
 	if len(cfg.Addrs) == 0 {
-		return nil, errors.New(logPrefix+"at least one address is required")
+		return nil, errors.New(logPrefix + "at least one address is required")
 	}
 
 	client, err := rueidisotel.NewClient(rueidis.ClientOption{
