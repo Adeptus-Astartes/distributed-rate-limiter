@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1194" height="152" viewBox="0 0 1194 152" role="img" aria-labelledby="title desc">
+  <title id="title">Steady traffic after the burst</title>
+  <desc id="desc">Grafana reported 500.0 requests per second, 0.0% denied, 511.59 microseconds p99 decision latency and a closed Redis circuit breaker.</desc>
+  <rect width="1194" height="152" rx="10" fill="#111217"/>
+  <g font-family="system-ui, sans-serif" font-size="19" fill="#d8dce5">
+    <g transform="translate(30 0)">
+      <text y="36" fill="#75afff" font-weight="700">Decision rate</text>
+      <text y="69">The rate matched the</text>
+      <text y="95">500 req/s target.</text>
+    </g>
+    <g transform="translate(308 0)">
+      <text y="36" fill="#86d580" font-weight="700">Denial rate</text>
+      <text y="69">Grafana showed 0.0%</text>
+      <text y="95">denied at steady load.</text>
+    </g>
+    <g transform="translate(586 0)">
+      <text y="36" fill="#86d580" font-weight="700">Decision time</text>
+      <text y="69">99% of decisions took</text>
+      <text y="95">about 512 µs or less.</text>
+    </g>
+    <g transform="translate(864 0)">
+      <text y="36" fill="#86d580" font-weight="700">Redis access</text>
+      <text y="69">The closed breaker lets</text>
+      <text y="95">requests reach Redis.</text>
+    </g>
+  </g>
+  <path d="M292 22V107 M570 22V107 M848 22V107" stroke="#363a44"/>
+  <path d="M146 124l7 7 7-7 M424 124l7 7 7-7 M702 124l7 7 7-7 M980 124l7 7 7-7" fill="none" stroke="#aab2c3" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

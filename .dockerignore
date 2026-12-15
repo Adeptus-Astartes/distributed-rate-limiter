@@ -3,6 +3,7 @@
 .github
 bin
 deploy
+docs
 loadtest
 *.md
 Dockerfile
