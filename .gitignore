@@ -1,0 +1,22 @@
+# Build output
+/bin/
+*.exe
+*.test
+*.out
+
+# Coverage
+coverage.*
+
+# Go workspace
+go.work
+go.work.sum
+
+# Env and local overrides
+.env
+.env.*
+!.env.example
+
+# Editors / OS
+.idea/
+.vscode/
+.DS_Store
