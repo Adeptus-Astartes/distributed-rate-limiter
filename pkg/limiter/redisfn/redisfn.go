@@ -5,7 +5,10 @@ import _ "embed"
 //go:embed ratelimit.lua
 var Library string
 
-// Support only fixed window for now
 const (
-	FixedWindow = "rl_fixed_window"
+	FixedWindow          = "rl_fixed_window"
+	TokenBucket          = "rl_token_bucket"
+	GCRA                 = "rl_gcra"
+	SlidingWindowCounter = "rl_sliding_window_counter"
+	SlidingWindowLog     = "rl_sliding_window_log"
 )
