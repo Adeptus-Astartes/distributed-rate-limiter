@@ -1,11 +1,13 @@
 package limiter_test
 
 import (
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/redis/rueidis"
 	"github.com/stretchr/testify/require"
 
 	"github.com/Adeptus-Astartes/distributed-rate-limiter/internal/redistest"
@@ -19,7 +21,13 @@ func newLimiter(t *testing.T) *limiter.RedisLimiter {
 	return l
 }
 
-var allAlgorithms = []limiter.Algorithm{limiter.FixedWindow, limiter.TokenBucket, limiter.GCRA}
+var allAlgorithms = []limiter.Algorithm{
+	limiter.FixedWindow,
+	limiter.TokenBucket,
+	limiter.GCRA,
+	limiter.SlidingWindowCounter,
+	limiter.SlidingWindowLog,
+}
 
 func forEachAlgorithm(t *testing.T, fn func(t *testing.T, l *limiter.RedisLimiter, algo limiter.Algorithm)) {
 	t.Helper()
@@ -48,7 +56,7 @@ func TestAllowsUpToLimitThenDenies(t *testing.T) {
 		require.False(t, res.Allowed)
 		require.Zero(t, res.Remaining)
 		require.Positive(t, res.RetryAfter)
-		require.LessOrEqual(t, res.RetryAfter, time.Minute)
+		require.LessOrEqual(t, res.RetryAfter, 2*time.Minute)
 	})
 }
 
@@ -189,6 +197,77 @@ func TestGCRA_SpacesRequestsEvenly(t *testing.T) {
 	res, err = l.Allow(t.Context(), "user:1", limit)
 	require.NoError(t, err)
 	require.True(t, res.Allowed)
+}
+
+func TestSlidingWindowLog_FreesSlotsAsEntriesAge(t *testing.T) {
+	l := newLimiter(t)
+	limit := limiter.Limit{Algorithm: limiter.SlidingWindowLog, Rate: 2, Period: 300 * time.Millisecond}
+
+	res, err := l.Allow(t.Context(), "user:1", limit)
+	require.NoError(t, err)
+	require.True(t, res.Allowed)
+
+	time.Sleep(100 * time.Millisecond)
+
+	res, err = l.Allow(t.Context(), "user:1", limit)
+	require.NoError(t, err)
+	require.True(t, res.Allowed)
+
+	res, err = l.Allow(t.Context(), "user:1", limit)
+	require.NoError(t, err)
+	require.False(t, res.Allowed)
+	require.InDelta(t, 200*time.Millisecond, res.RetryAfter, float64(30*time.Millisecond))
+
+	time.Sleep(res.RetryAfter + 10*time.Millisecond)
+
+	res, err = l.Allow(t.Context(), "user:1", limit)
+	require.NoError(t, err)
+	require.True(t, res.Allowed)
+
+	res, err = l.Allow(t.Context(), "user:1", limit)
+	require.NoError(t, err)
+	require.False(t, res.Allowed)
+	require.InDelta(t, 90*time.Millisecond, res.RetryAfter, float64(30*time.Millisecond))
+}
+
+func TestSlidingWindowCounter_WeightsPreviousWindow(t *testing.T) {
+	client := redistest.Client(t)
+	l, err := limiter.NewRedis(t.Context(), client)
+	require.NoError(t, err)
+
+	const period = 400 * time.Millisecond
+	limit := limiter.Limit{Algorithm: limiter.SlidingWindowCounter, Rate: 4, Period: period}
+	sleepUntilWindowStart(t, client, period)
+
+	res, err := l.AllowN(t.Context(), "user:1", limit, 4)
+	require.NoError(t, err)
+	require.True(t, res.Allowed)
+
+	time.Sleep(period)
+
+	res, err = l.Allow(t.Context(), "user:1", limit)
+	require.NoError(t, err)
+	require.False(t, res.Allowed, "previous window still weighs ~100% at the start of the next one")
+	require.InDelta(t, 90*time.Millisecond, res.RetryAfter, float64(30*time.Millisecond))
+
+	time.Sleep(res.RetryAfter + 10*time.Millisecond)
+
+	res, err = l.Allow(t.Context(), "user:1", limit)
+	require.NoError(t, err)
+	require.True(t, res.Allowed)
+}
+
+func sleepUntilWindowStart(t *testing.T, client rueidis.Client, period time.Duration) {
+	t.Helper()
+	parts, err := client.Do(t.Context(), client.B().Time().Build()).AsStrSlice()
+	require.NoError(t, err)
+	sec, err := strconv.ParseInt(parts[0], 10, 64)
+	require.NoError(t, err)
+	usec, err := strconv.ParseInt(parts[1], 10, 64)
+	require.NoError(t, err)
+
+	now := time.Duration(sec)*time.Second + time.Duration(usec)*time.Microsecond
+	time.Sleep(period - now%period + 5*time.Millisecond)
 }
 
 func TestRedisLimiter_ReloadsFunctionsAfterFlush(t *testing.T) {
