@@ -11,3 +11,17 @@ services:
       interval: 2s
       timeout: 2s
       retries: 15
+
+  redis-cluster:
+    image: redis:8-alpine
+    profiles: ["cluster"]
+    entrypoint: ["sh", "/start.sh"]
+    volumes:
+      - ./redis-cluster/start.sh:/start.sh:ro
+    ports:
+      - "7100-7105:7100-7105"
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -p 7100 cluster info | grep -q cluster_state:ok"]
+      interval: 2s
+      timeout: 2s
+      retries: 30

@@ -115,29 +115,34 @@ func TestKeysAreIndependent(t *testing.T) {
 
 func TestExactUnderConcurrency(t *testing.T) {
 	forEachAlgorithm(t, func(t *testing.T, l *limiter.RedisLimiter, algo limiter.Algorithm) {
-		limit := limiter.Limit{Algorithm: algo, Rate: 100, Period: time.Hour}
-
-		const workers, perWorker = 20, 20
-		var allowed atomic.Int64
-		var wg sync.WaitGroup
-		for range workers {
-			wg.Go(func() {
-				for range perWorker {
-					res, err := l.Allow(t.Context(), string(algo)+":hot", limit)
-					if err != nil {
-						t.Error(err)
-						return
-					}
-					if res.Allowed {
-						allowed.Add(1)
-					}
-				}
-			})
-		}
-		wg.Wait()
-
-		require.Equal(t, limit.Rate, allowed.Load())
+		requireExactUnderConcurrency(t, l, algo, string(algo)+":hot")
 	})
+}
+
+func requireExactUnderConcurrency(t *testing.T, l *limiter.RedisLimiter, algo limiter.Algorithm, key string) {
+	t.Helper()
+	limit := limiter.Limit{Algorithm: algo, Rate: 100, Period: time.Hour}
+
+	const workers, perWorker = 20, 20
+	var allowed atomic.Int64
+	var wg sync.WaitGroup
+	for range workers {
+		wg.Go(func() {
+			for range perWorker {
+				res, err := l.Allow(t.Context(), key, limit)
+				if err != nil {
+					t.Error(err)
+					return
+				}
+				if res.Allowed {
+					allowed.Add(1)
+				}
+			}
+		})
+	}
+	wg.Wait()
+
+	require.Equal(t, limit.Rate, allowed.Load())
 }
 
 func TestTokenBucket_RefillsOverTime(t *testing.T) {

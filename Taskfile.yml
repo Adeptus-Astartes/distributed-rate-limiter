@@ -26,10 +26,25 @@ tasks:
     cmds:
       - docker compose -f deploy/compose.yaml up -d --wait
 
+  up-cluster:
+    desc: Start local 6-node Redis Cluster on ports 7100-7105
+    cmds:
+      - docker compose -f deploy/compose.yaml --profile cluster up -d --wait redis-cluster
+
+  run-cluster:
+    desc: Run the rate limiter against the local Redis Cluster
+    cmds:
+      - REDIS_ADDRS=localhost:7100 go run ./cmd/ratelimiter
+
+  test-cluster:
+    desc: Run Redis Cluster integration tests
+    cmds:
+      - go test -race -count=1 -run TestCluster -v ./...
+
   down:
     desc: Stop local stack and remove volumes
     cmds:
-      - docker compose -f deploy/compose.yaml down -v
+      - docker compose -f deploy/compose.yaml --profile cluster down -v
 
   redis-cli:
     desc: Open redis-cli against local Redis

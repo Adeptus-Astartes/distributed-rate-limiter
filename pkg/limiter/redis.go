@@ -2,6 +2,7 @@ package limiter
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -44,12 +45,36 @@ func NewRedis(ctx context.Context, client rueidis.Client, opts ...Option) (*Redi
 
 func (l *RedisLimiter) Load(ctx context.Context) error {
 	for addr, node := range l.client.Nodes() {
+
+		primary, err := isPrimary(ctx, node)
+		if err != nil {
+			return fmt.Errorf(logPrefix+"role of %s: %w", addr, err)
+		}
+		if !primary {
+			continue
+		}
+
 		cmd := node.B().FunctionLoad().Replace().FunctionCode(redisfn.Library).Build()
 		if err := node.Do(ctx, cmd).Error(); err != nil {
-			return fmt.Errorf(logPrefix + "load functions on %s: %w", addr, err)
+			return fmt.Errorf(logPrefix+"load functions on %s: %w", addr, err)
 		}
 	}
 	return nil
+}
+
+func isPrimary(ctx context.Context, node rueidis.Client) (bool, error) {
+	role, err := node.Do(ctx, node.B().Role().Build()).ToArray()
+	if err != nil {
+		return false, err
+	}
+	if len(role) == 0 {
+		return false, errors.New("empty ROLE reply")
+	}
+	name, err := role[0].ToString()
+	if err != nil {
+		return false, err
+	}
+	return name == "master", nil
 }
 
 func (l *RedisLimiter) Allow(ctx context.Context, key string, limit Limit) (Result, error) {
@@ -114,7 +139,7 @@ func (l *RedisLimiter) fcall(ctx context.Context, fn, key string, args []string)
 		vals, err = do()
 	}
 	if err != nil {
-		return nil, fmt.Errorf(logPrefix + "fcall %s: %w", fn, err)
+		return nil, fmt.Errorf(logPrefix+"fcall %s: %w", fn, err)
 	}
 	return vals, nil
 }
