@@ -41,6 +41,16 @@ tasks:
     cmds:
       - docker compose -f deploy/compose.yaml --profile envoy up -d --wait
 
+  docker-build:
+    desc: Build the rate limiter container image
+    cmds:
+      - docker build --build-arg VERSION={{.VERSION}} -t ratelimiter:{{.VERSION}} -t ratelimiter:local .
+
+  up-all:
+    desc: "Full stack in Docker: 6-node Redis Cluster, 2 rate limiter replicas, Envoy on :10000, observability on :3000"
+    cmds:
+      - VERSION={{.VERSION}} docker compose -f deploy/compose.yaml --profile stack --profile observability up -d --build --wait
+
   up-observability:
     desc: Start OTel Collector, Prometheus, Tempo and Grafana (localhost:3000)
     cmds:
@@ -62,7 +72,7 @@ tasks:
   down:
     desc: Stop local stack and remove volumes
     cmds:
-      - docker compose -f deploy/compose.yaml --profile cluster --profile envoy --profile observability down -v
+      - docker compose -f deploy/compose.yaml --profile cluster --profile envoy --profile observability --profile stack down -v --remove-orphans
 
   redis-cli:
     desc: Open redis-cli against local Redis
