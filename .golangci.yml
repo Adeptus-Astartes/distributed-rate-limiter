@@ -29,6 +29,10 @@ linters:
         linters:
           - gosec
           - unparam
+      - path: ^cmd/
+        linters:
+          - revive
+        text: package-comments
 
 formatters:
   enable:
