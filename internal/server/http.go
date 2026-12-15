@@ -39,6 +39,7 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
 
 	s.health.SetStatus("", grpchealth.StatusNotServing)
 	s.health.SetStatus(ratelimiterv1connect.RateLimitServiceName, grpchealth.StatusNotServing)
+	s.health.SetStatus(envoyServiceName, grpchealth.StatusNotServing)
 	slog.Info(logPrefix + "shutting down")
 
 	shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), shutdownTimeout)
