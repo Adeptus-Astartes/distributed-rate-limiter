@@ -50,9 +50,9 @@ func TestMatch_PicksMostSpecificRule(t *testing.T) {
 	}{
 		{config.Descriptor{"user_id": "42"}, "per-user"},
 		{config.Descriptor{"user_id": "vip"}, "vip-user"},
-		{config.Descriptor{"remote_ip": "10.0.0.1", "path": "/login"}, "per-ip-login"},
-		{config.Descriptor{"remote_ip": "10.0.0.1", "path": "/orders"}, "per-ip"},
-		{config.Descriptor{"remote_ip": "10.0.0.1"}, "per-ip"},
+		{config.Descriptor{"remote_address": "10.0.0.1", "path": "/login"}, "per-ip-login"},
+		{config.Descriptor{"remote_address": "10.0.0.1", "path": "/orders"}, "per-ip"},
+		{config.Descriptor{"remote_address": "10.0.0.1"}, "per-ip"},
 		{config.Descriptor{"tenant": "acme", "extra": "ignored"}, "global"},
 	}
 	for _, tc := range cases {
@@ -76,10 +76,10 @@ func TestRule_KeyUsesSortedRuleDescriptorsOnly(t *testing.T) {
 	cfg, err := config.Load("../../config/rules.yaml")
 	require.NoError(t, err)
 
-	d := config.Descriptor{"path": "/login", "remote_ip": "10.0.0.1", "user_agent": "curl"}
+	d := config.Descriptor{"path": "/login", "remote_address": "10.0.0.1", "user_agent": "curl"}
 	rule, ok := cfg.Match(d)
 	require.True(t, ok)
-	require.Equal(t, "api:per-ip-login:path=/login,remote_ip=10.0.0.1", rule.Key(cfg.Domain, d))
+	require.Equal(t, "api:per-ip-login:path=/login,remote_address=10.0.0.1", rule.Key(cfg.Domain, d))
 }
 
 func TestParse_RejectsInvalidConfig(t *testing.T) {

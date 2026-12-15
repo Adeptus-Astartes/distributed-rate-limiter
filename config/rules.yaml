@@ -19,7 +19,7 @@ rules:
 
   - name: per-ip-login
     descriptors:
-      remote_ip: "*"
+      remote_address: "*"
       path: /login
     algorithm: sliding_window_log
     rate: 5
@@ -27,7 +27,7 @@ rules:
 
   - name: per-ip
     descriptors:
-      remote_ip: "*"
+      remote_address: "*"
     algorithm: sliding_window_counter
     rate: 300
     period: 1m
