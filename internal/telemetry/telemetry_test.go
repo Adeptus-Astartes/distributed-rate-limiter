@@ -13,7 +13,7 @@ import (
 func TestRedisCommandLatencyBuckets(t *testing.T) {
 	reader := sdkmetric.NewManualReader()
 	provider := newMeterProvider(reader, resource.Empty())
-	defer provider.Shutdown(t.Context())
+	defer func() { require.NoError(t, provider.Shutdown(t.Context())) }()
 
 	// Reproduce the explicit 5 ms first boundary supplied by rueidisotel.
 	h, err := provider.Meter("test").Float64Histogram("rueidis_command_duration_seconds",
