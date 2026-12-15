@@ -51,6 +51,19 @@ tasks:
     cmds:
       - VERSION={{.VERSION}} docker compose -f deploy/compose.yaml --profile stack --profile observability up -d --build --wait
 
+  loadtest:
+    desc: "Run k6 scenarios against the compose stack (task up-all), e.g. task loadtest -- hot-key"
+    vars:
+      SCENARIOS: '{{.CLI_ARGS | default "steady burst hot-key"}}'
+    cmds:
+      - |
+        for scenario in {{.SCENARIOS}}; do
+          docker run --rm -i --network ratelimiter_default \
+            -v "$PWD/loadtest:/scripts:ro" \
+            -e TARGET="${TARGET:-http://ratelimiter:8080}" \
+            grafana/k6:2.4.0 run --quiet "/scripts/$scenario.js" || exit 1
+        done
+
   up-observability:
     desc: Start OTel Collector, Prometheus, Tempo and Grafana (localhost:3000)
     cmds:
