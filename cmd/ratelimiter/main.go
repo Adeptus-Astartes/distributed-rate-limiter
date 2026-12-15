@@ -14,6 +14,7 @@ import (
 	"github.com/Adeptus-Astartes/distributed-rate-limiter/internal/redisx"
 	"github.com/Adeptus-Astartes/distributed-rate-limiter/internal/resilience"
 	"github.com/Adeptus-Astartes/distributed-rate-limiter/internal/server"
+	"github.com/Adeptus-Astartes/distributed-rate-limiter/internal/telemetry"
 	"github.com/Adeptus-Astartes/distributed-rate-limiter/pkg/limiter"
 )
 
@@ -33,6 +34,22 @@ func run() int {
 	defer stop()
 
 	slog.Info(logPrefix+"starting", "version", version)
+
+	if endpoint := os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT"); endpoint != "" {
+		shutdown, err := telemetry.Setup(ctx, "ratelimiter", version)
+		if err != nil {
+			slog.Error(logPrefix+"telemetry setup failed", "err", err)
+			return 1
+		}
+		defer func() {
+			flushCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+			defer cancel()
+			if err := shutdown(flushCtx); err != nil {
+				slog.Warn(logPrefix+"telemetry flush failed", "err", err)
+			}
+		}()
+		slog.Info(logPrefix+"telemetry enabled", "endpoint", endpoint)
+	}
 
 	configPath := envOr("CONFIG_PATH", "config/rules.yaml")
 	rules, err := config.NewStore(configPath)
@@ -75,7 +92,12 @@ func run() int {
 		slog.Error(logPrefix+"listen failed", "addr", httpAddr, "err", err)
 		return 1
 	}
-	if err := server.New(rules, resilience.New(lim)).Serve(ctx, ln); err != nil {
+	srv, err := server.New(rules, resilience.New(lim))
+	if err != nil {
+		slog.Error(logPrefix+"server setup failed", "err", err)
+		return 1
+	}
+	if err := srv.Serve(ctx, ln); err != nil {
 		slog.Error(logPrefix+"server failed", "err", err)
 		return 1
 	}

@@ -7,11 +7,16 @@ import (
 	"time"
 
 	"github.com/sony/gobreaker/v2"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/metric"
 
 	"github.com/Adeptus-Astartes/distributed-rate-limiter/pkg/limiter"
 )
 
-const logPrefix = "[resilience] "
+const (
+	logPrefix           = "[resilience] "
+	instrumentationName = "github.com/Adeptus-Astartes/distributed-rate-limiter/internal/resilience"
+)
 
 type options struct {
 	timeout          time.Duration
@@ -44,6 +49,19 @@ func WithCache(size int, maxAge time.Duration) Option {
 		o.cacheSize = size
 		o.cacheMaxAge = maxAge
 	}
+}
+
+type Source string
+
+const (
+	SourceBackend   Source = "redis"
+	SourceDenyCache Source = "deny_cache"
+	SourceFallback  Source = "fallback"
+)
+
+type Decision struct {
+	limiter.Result
+	Source Source
 }
 
 type Limiter struct {
@@ -83,6 +101,16 @@ func New(backend limiter.Limiter, opts ...Option) *Limiter {
 		},
 	})
 
+	_, err := otel.Meter(instrumentationName).Int64ObservableGauge("ratelimiter.circuit_breaker.state",
+		metric.WithDescription("Redis circuit breaker state: 0 closed, 1 half-open, 2 open."),
+		metric.WithInt64Callback(func(_ context.Context, o metric.Int64Observer) error {
+			o.Observe(int64(breaker.State()))
+			return nil
+		}))
+	if err != nil {
+		slog.Warn(logPrefix+"circuit breaker metric unavailable", "err", err)
+	}
+
 	return &Limiter{
 		backend:     backend,
 		breaker:     breaker,
@@ -93,10 +121,10 @@ func New(backend limiter.Limiter, opts ...Option) *Limiter {
 	}
 }
 
-func (l *Limiter) AllowN(ctx context.Context, key string, limit limiter.Limit, n int64, policy Policy) (limiter.Result, error) {
+func (l *Limiter) AllowN(ctx context.Context, key string, limit limiter.Limit, n int64, policy Policy) (Decision, error) {
 	now := time.Now()
 	if res, ok := l.denies.Get(key, limit, n, now); ok {
-		return res, nil
+		return Decision{Result: res, Source: SourceDenyCache}, nil
 	}
 
 	res, err := l.breaker.Execute(func() (limiter.Result, error) {
@@ -106,14 +134,18 @@ func (l *Limiter) AllowN(ctx context.Context, key string, limit limiter.Limit, n
 	})
 	if err == nil {
 		l.denies.Put(key, limit, n, res, now)
-		return res, nil
+		return Decision{Result: res, Source: SourceBackend}, nil
 	}
 	if errors.Is(err, limiter.ErrInvalidLimit) || ctx.Err() != nil {
-		return limiter.Result{}, err
+		return Decision{}, err
 	}
 
 	slog.Debug(logPrefix+"backend failed, using fallback", "key", key, "policy", string(policy), "err", err)
-	return l.fallback(key, limit, n, policy), nil
+	return Decision{Result: l.fallback(key, limit, n, policy), Source: SourceFallback}, nil
+}
+
+func (l *Limiter) BreakerState() gobreaker.State {
+	return l.breaker.State()
 }
 
 func (l *Limiter) fallback(key string, limit limiter.Limit, n int64, policy Policy) limiter.Result {

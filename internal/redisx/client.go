@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/redis/rueidis"
+	"github.com/redis/rueidis/rueidisotel"
 )
 
 const logPrefix = "[redisx] "
@@ -26,7 +27,7 @@ func New(ctx context.Context, cfg Config) (rueidis.Client, error) {
 		return nil, errors.New(logPrefix+"at least one address is required")
 	}
 
-	client, err := rueidis.NewClient(rueidis.ClientOption{
+	client, err := rueidisotel.NewClient(rueidis.ClientOption{
 		InitAddress:      cfg.Addrs,
 		Username:         cfg.Username,
 		Password:         cfg.Password,
