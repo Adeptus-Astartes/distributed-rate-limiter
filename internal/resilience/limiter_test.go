@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/sony/gobreaker/v2"
 	"github.com/stretchr/testify/require"
 
 	"github.com/Adeptus-Astartes/distributed-rate-limiter/internal/resilience"
@@ -61,10 +62,15 @@ func TestAllowN_DenyCacheShortCircuitsBackend(t *testing.T) {
 	backend := &fakeBackend{result: limiter.Result{Limit: 3, ResetAfter: 30 * time.Second, RetryAfter: 30 * time.Second}}
 	l := resilience.New(backend)
 
-	for range 5 {
+	for i := range 5 {
 		res, err := l.AllowN(t.Context(), "k", perMinute, 1, resilience.FailOpen)
 		require.NoError(t, err)
 		require.False(t, res.Allowed)
+		want := resilience.SourceDenyCache
+		if i == 0 {
+			want = resilience.SourceBackend
+		}
+		require.Equal(t, want, res.Source)
 		require.Positive(t, res.RetryAfter)
 		require.LessOrEqual(t, res.RetryAfter, 30*time.Second)
 	}
@@ -103,7 +109,8 @@ func TestAllowN_FailurePolicies(t *testing.T) {
 			for i := range results {
 				res, err := l.AllowN(t.Context(), "k", perMinute, 1, policy)
 				require.NoError(t, err)
-				results[i] = res
+				require.Equal(t, resilience.SourceFallback, res.Source)
+				results[i] = res.Result
 			}
 			verify(t, results)
 		})
@@ -120,6 +127,7 @@ func TestAllowN_BreakerOpensAndRecovers(t *testing.T) {
 		require.NoError(t, err)
 	}
 	require.Equal(t, int64(3), backend.calls.Load(), "an open breaker stops calling the backend")
+	require.Equal(t, gobreaker.StateOpen, l.BreakerState())
 
 	backend.failed.Store(false)
 	time.Sleep(150 * time.Millisecond)
@@ -130,6 +138,7 @@ func TestAllowN_BreakerOpensAndRecovers(t *testing.T) {
 		require.True(t, res.Allowed)
 	}
 	require.Equal(t, int64(6), backend.calls.Load(), "a closed breaker calls the backend again")
+	require.Equal(t, gobreaker.StateClosed, l.BreakerState())
 }
 
 func TestAllowN_InvalidLimitIsReturnedAndNotCounted(t *testing.T) {
