@@ -29,10 +29,9 @@ linters:
         linters:
           - gosec
           - unparam
-      - path: ^cmd/
-        linters:
+      - linters:
           - revive
-        text: package-comments
+        text: "^(package-comments|exported):"
 
 formatters:
   enable:

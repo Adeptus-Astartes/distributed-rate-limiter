@@ -2,34 +2,17 @@ package redisx_test
 
 import (
 	"context"
-	"strings"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/require"
-	"github.com/testcontainers/testcontainers-go"
-	tcredis "github.com/testcontainers/testcontainers-go/modules/redis"
 
+	"github.com/Adeptus-Astartes/distributed-rate-limiter/internal/redistest"
 	"github.com/Adeptus-Astartes/distributed-rate-limiter/internal/redisx"
 )
 
-const redisImage = "redis:8-alpine"
-
-func startRedis(t *testing.T) string {
-	t.Helper()
-	testcontainers.SkipIfProviderIsNotHealthy(t)
-
-	ctr, err := tcredis.Run(t.Context(), redisImage)
-	testcontainers.CleanupContainer(t, ctr)
-	require.NoError(t, err)
-
-	uri, err := ctr.ConnectionString(t.Context())
-	require.NoError(t, err)
-	return strings.TrimPrefix(uri, "redis://")
-}
-
 func TestNew_PingsRedis(t *testing.T) {
-	addr := startRedis(t)
+	addr := redistest.Start(t)
 
 	client, err := redisx.New(t.Context(), redisx.Config{
 		Addrs:       []string{addr},
