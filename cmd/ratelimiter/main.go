@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Adeptus-Astartes/distributed-rate-limiter/internal/redisx"
+	"github.com/Adeptus-Astartes/distributed-rate-limiter/pkg/limiter"
 )
 
 const logPrefix = "[ratelimiter] "
@@ -42,6 +43,12 @@ func run() int {
 	}
 	defer client.Close()
 	slog.Info(logPrefix+"redis connected", "addrs", addrs)
+
+	if _, err := limiter.NewRedis(ctx, client); err != nil {
+		slog.Error(logPrefix+"loading redis functions failed", "err", err)
+		return 1
+	}
+	slog.Info(logPrefix + "redis functions loaded")
 
 	<-ctx.Done()
 	slog.Info(logPrefix + "exit")
